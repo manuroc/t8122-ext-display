@@ -1,0 +1,65 @@
+diff --git a/drivers/gpu/drm/apple/dcp-relink.h b/drivers/gpu/drm/apple/dcp-relink.h
+index db9f1f6f2..f76ee0ce1 100644
+--- a/drivers/gpu/drm/apple/dcp-relink.h
++++ b/drivers/gpu/drm/apple/dcp-relink.h
+@@ -98,13 +98,25 @@ static inline void dcp_relink_probe_cancel(struct dcp_relink_state *s,
+ }
+ 
+ /*
+- * DCP reported the sink connected again: clear any dropped-sink tracking so
+- * pending probes stop and future late drops start afresh.
++ * DCP reported the sink connected again: stop any pending probe.
++ *
++ * A bare report does not prove a working link. Firmware announces the
++ * device before it trains it, and a link whose training fails reports the
++ * sink connected and then drops it again seconds later. Clearing the probe
++ * budget here is what makes that announce/drop cycle run forever: every
++ * report re-arms the full budget, so the recovery never ends and power
++ * cycles the DCP (blacking out every pipe on it). The budget starts afresh
++ * only where the link is proven, at dcp_relink_link_up() or a new
++ * attachment through dcp_relink_sync().
+  */
+ static inline void dcp_relink_connected(struct dcp_relink_state *s,
+ 					bool pending_cancelled)
+ {
+-	dcp_relink_probe_cancel(s, pending_cancelled);
++	s->dropped = false;
++	if (pending_cancelled) {
++		s->probing = false;
++		s->probe_auto = false;
++	}
+ }
+ 
+ /*
+@@ -116,14 +128,30 @@ static inline void dcp_relink_connected(struct dcp_relink_state *s,
+ static inline bool dcp_relink_unplug(struct dcp_relink_state *s, u64 generation,
+ 				     unsigned long now)
+ {
++	u32 tries = s->tries, drop_probes = s->drop_probes;
++
+ 	if (s->active || s->probing || !s->enabled)
+ 		return false;
++	/*
++	 * A drop is not a new attachment, so it must not hand out a fresh
++	 * budget: firmware bumps the generation for each announce of a sink
++	 * that keeps failing to train, and syncing across it here would zero
++	 * the counters checked just below, making the budget endless.
++	 * dcp_relink_attach() starts the budget afresh for a real attachment.
++	 */
+ 	dcp_relink_sync(s, generation);
++	s->tries = tries;
++	s->drop_probes = drop_probes;
+ 	if (!s->linked ||
+ 	    !time_before(now, s->linked + msecs_to_jiffies(DCP_RELINK_LINKUP_MS)) ||
+ 	    s->tries >= DCP_RELINK_RETRIES) {
++		/*
++		 * Keep @drop_probes: it bounds the probes that follow a
++		 * declined drop, and re-arming it here restarts the backoff
++		 * from 2 s at every announce, which never ends when the sink
++		 * keeps failing to train.
++		 */
+ 		s->dropped = true;
+-		s->drop_probes = 0;
+ 		return false;
+ 	}
+ 	s->dropped = false;

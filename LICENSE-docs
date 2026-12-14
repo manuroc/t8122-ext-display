@@ -1,0 +1,6 @@
+The documentation in this repository (README.md and everything under
+analysis/) is released under CC BY 4.0.
+
+The patch under patches/ is kernel code derived from
+drivers/gpu/drm/apple/dcp-relink.h, which is licensed
+GPL-2.0-only OR MIT; it carries the same dual license.

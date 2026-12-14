@@ -1,0 +1,51 @@
+drm/apple: bound Type-C relink recovery so a failing link cannot loop
+
+dcp_relink keeps two budgets to bound the recovery that follows a Type-C
+sink DCP drops:
+
+  @tries       DCP_RELINK_RETRIES relinks per attachment
+  @drop_probes DCP_RELINK_DROP_PROBES probes, backing off 2 s, 4 s, 8 s
+
+Both were re-armed on every cycle, so neither could ever run out:
+
+  - dcp_relink_connected() delegated to dcp_relink_probe_cancel(), which
+    zeroes @drop_probes. Firmware sends the connected report before it has
+    trained the link, so every failed attempt reset the probe budget.
+
+  - dcp_relink_unplug() called dcp_relink_sync() -- which zeroes @tries and
+    @drop_probes -- before testing s->tries >= DCP_RELINK_RETRIES. The budget
+    was destroyed immediately before it was checked. Its declined-drop path
+    then zeroed @drop_probes explicitly, restarting the backoff at 2 s.
+
+Observed on an M3 MacBook Air (t8122, J615) with an external 3440x1440@100
+monitor attached through the second DCP instance (dcpext). While the sink was
+being re-announced, the Type-C relink path logged
+
+    DCP dropped a Type-C sink with HPD high, probing recovery in 2000 ms
+
+repeatedly with the delay never growing, because each announce re-armed the
+budget. A drop is not a new attachment, so it must not hand out a fresh
+budget. Keep the budgets across the sync in dcp_relink_unplug(), and let a
+fresh budget come only from dcp_relink_attach() (a real attachment) or
+dcp_relink_wake() (a DPMS wake). dcp_relink_connected() now clears only
+@dropped, and @probing/@probe_auto when pending work was actually cancelled.
+
+Deliberately not changed: dcp_relink_link_up() still does not reset the
+budgets, because relink_first_enable_test asserts that an enable does not
+reset them.
+
+Tested on: Apple MacBook Air 15" (M3, 2024), J615, t8122, external DP monitor
+at 3440x1440@100 10 bpc. The module builds clean and loads, and the endless
+loop has not recurred across four boots that re-announced the sink. This is
+not a quantified before/after: a sink that is genuinely attached is entitled
+to a fresh budget, so isolated "probing recovery in 2000 ms" lines still
+appear on a real replug and are expected. Note that dcp-fabric-test.c, which
+holds the relink_* kunit tests covering these semantics, is not listed in
+drivers/gpu/drm/apple/Makefile in the tree this was developed against, so
+those tests could not be run -- they should be wired up before this is
+merged.
+
+Signed-off-by: <your name and address>
+---
+ drivers/gpu/drm/apple/dcp-relink.h | 36 ++++++++++++++++++++++++++++++++----
+ 1 file changed, 32 insertions(+), 4 deletions(-)
