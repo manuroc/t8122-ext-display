@@ -1,0 +1,18 @@
+diff --git a/src/kboot_display_handoff.c b/src/kboot_display_handoff.c
+index 9f17de3..6c56a50 100644
+--- a/src/kboot_display_handoff.c
++++ b/src/kboot_display_handoff.c
+@@ -319,6 +319,13 @@ static const struct dcp_soc dcp_soc_t8122 = {
+      * as on T6030: it only keeps the running DCP's buffer away from Linux.
+      */
+     .oslog_always = true,
++    /*
++     * On this Mac the dcp __OS_LOG buffers sit wholly inside aura's own retained /memreserve/,
++     * exactly as on the J616s: a buffer that is contained whole is already kept from the OS, so
++     * the no-map node only describes it and is still added. Without this the buffer bails against
++     * the aura reservation, the handoff is never published, and dcpext can never be enabled.
++     */
++    .oslog_in_rsv = true,
+     .describe = true,
+     .adt_psreg = true,
+     .uuid = DCP8_UUID,

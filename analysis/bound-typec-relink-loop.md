@@ -123,3 +123,11 @@ panel is driven by `28ec00000.dcp`. An earlier draft of the commit message
 claimed the loop blacked out the internal panel too, and that the only way out
 was a hard reboot. Both were wrong and have been removed: the loop power-cycles
 the dcpext DCP, and the black internal panel is the framebuffer-size rejection.
+
+## Upstream status (checked 2026-12-15)
+
+`aurora-silicon/linux` `main`'s `drivers/gpu/drm/apple/dcp-relink.h` is
+byte-identical to the file at `omacom/linux-aurora` `508e6329d3ba`, the base this
+patch was made against (0 differing lines). The three defects described above
+are therefore still present upstream, and the patch applies unchanged. Nothing
+else about its effect has changed: it remains unproven, for the reasons given.

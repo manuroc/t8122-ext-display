@@ -1,0 +1,51 @@
+kboot_display_handoff: accept the T8122 __OS_LOG inside aura's /memreserve/
+
+Base: omacom/m1n1 carry/aurora-7.3 @ 9b67d7f45e0c1e70ad006dbcb6ad7a66a9b7939d
+(aura 1.0.0b13). Applies cleanly there. NOT for current aurora-silicon/aura
+main: see "Status" below.
+
+On a MacBook Air 15" (J615, T8122, iBoot/ADT 14.7), booted through the Fedora
+Asahi stage 1 -> /boot/efi/m1n1/boot.bin chain with chosen.asahi,t8122-dcp=1,
+the handoff is never published:
+
+  DCP: T8122: WARNING: dcp __OS_LOG 0x100029f0000+0x20000 overlaps aura where
+      stage 1 loaded it (0x100028d4000+0x120000)
+  DCP: T8122: WARNING: its coprocessor may have changed aura there; aura was
+      only checked with a stage 1 that leaves the first 0x120000 bytes clear
+  DCP: T8122: __OS_LOG 0x100029f0000+0x20000 overlaps /memreserve/
+      0x100028d4000+0x1338000
+  DCP: T8122: dcp __OS_LOG is not reserved as /reserved-memory/dcp-oslog@100029f0000
+  DCP: T8122: armed, but handoff NOT published; display nodes untouched
+
+Both __OS_LOG buffers lie wholly inside aura's own retained /memreserve/. That
+reservation already keeps them from the OS, so the no-map node only has to
+describe them. dcp_soc_t6041 and dcp_soc_t6041_max already set .oslog_in_rsv
+for that situation (the field's own comment: "an __OS_LOG wholly inside a
+/memreserve/ is still given its node"); dcp_soc_t8122 did not, so the check bailed and the kernel's
+display gate (drivers/soc/apple/display-gate.c) never opened.
+
+Set .oslog_in_rsv on dcp_soc_t8122.
+
+Evidence (one machine, one boot chain):
+  - before: the log above; no apple,t8122-handoff on the dcp node.
+  - after:  apple,t8122-handoff = <0 0 0 1> on /soc/dcp@28ec00000 and
+            /chosen/asahi,t8122-dcp = "1"; the internal panel is driven by
+            appledrm (2880x1800@60) instead of simple-framebuffer; with
+            chosen.asahi,t8122-dcpext=1 the external DCP then comes up.
+
+What this does NOT do: it does not move the overlap. The first WARNING line
+says the DCP's log buffer sits in memory this stage 1 loaded aura into, and
+the second says its coprocessor may write there. Nothing here was observed to
+corrupt aura (the machine booted and ran for hours), but that is the absence of
+a symptom, not a proof of safety. A stage 1 that leaves the first 0x120000
+bytes clear, as the warning says aura was checked with, avoids the question.
+
+Status: aurora-silicon/aura main has since removed .oslog_in_rsv and accepts a
+/memreserve/ that wholly contains __OS_LOG for every SoC (kboot_display_handoff.c
+dcp6 reservation check, "A /memreserve/ entry that wholly contains __OS_LOG
+already keeps it from the OS"). This patch is therefore only a backport for the
+older omacom/m1n1 carry/aurora-7.3 branch; it was not tested against, and does
+not apply to, current main. Not bisected to find the commit that changed it.
+
+Not tested: any other T8122 board (J613, J504), any other stage 1, firmware
+other than 14.7.

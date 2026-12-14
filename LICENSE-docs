@@ -1,6 +1,10 @@
 The documentation in this repository (README.md and everything under
 analysis/) is released under CC BY 4.0.
 
-The patch under patches/ is kernel code derived from
-drivers/gpu/drm/apple/dcp-relink.h, which is licensed
-GPL-2.0-only OR MIT; it carries the same dual license.
+The patches under patches/ carry the licence of the file each one modifies:
+
+  0001  drivers/gpu/drm/apple/dcp-relink.h        GPL-2.0-only OR MIT
+  0002  src/kboot_display_handoff.c (aura/m1n1)   MIT
+
+config/config-7.3.0+-j615.gz is a Linux kernel build configuration, published
+as a convenience for reproducing the build; it is not original documentation.
